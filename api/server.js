@@ -31,17 +31,22 @@ app.use((req, res, next) => {
   next();
 });
 
-// Muestra la pila de errores al cliente para depurar rápido
-app.use((err, req, res, next) => {
-  res.status(err.status || 500).json({ error: err.message, pila: err.stack });
-});
-
 function auth(req, res, next) {
   const h = req.headers.authorization || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : null;
   if (!token) return res.status(401).json({ error: 'Falta el token de sesión' });
-  const payload = jwt.verify(token, CONFIG.JWT_SECRET);
-  req.user = payload;
+  // F7 (H-07/H-11): jwt.verify lanza de forma síncrona con un token malformado o
+  // caducado: antes esa excepción derivaba en el handler de errores por defecto
+  // (500 + pila del error). Ahora se valida con algoritmo fijado y el fallo es 401.
+  try {
+    const payload = jwt.verify(token, CONFIG.JWT_SECRET, { algorithms: ['HS256'] });
+    if (!payload || !['cliente', 'admin'].includes(payload.role)) {
+      return res.status(401).json({ error: 'Token de sesión no válido' });
+    }
+    req.user = payload;
+  } catch {
+    return res.status(401).json({ error: 'Token de sesión no válido' });
+  }
   next();
 }
 
@@ -124,6 +129,29 @@ app.get('/api/diploma', (req, res) => {
 app.get('/api/admin/ingresos', auth, (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: 'Requiere administrador' });
   res.json({ mes: 'noviembre', cuotas: 18450, reservasPremium: 214 });
+});
+
+// F7 (H-07): 404 JSON para cualquier ruta no existente.
+app.use((req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
+
+// F7 (H-07): el handler de errores va al FINAL del stack (antes estaba al principio,
+// donde Express 4 nunca lo alcanzaba de las rutas registradas después) y ya no
+// devuelve la pila del error: solo un mensaje seguro, sin rutas ni trazas internas.
+// El cuerpo JSON malformado se reetiqueta como 400 controlado.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status || err.statusCode || 500;
+  let mensaje = status < 500 ? String(err.message || 'Petición inválida') : 'Error interno de la API';
+  if (err.type === 'entity.parse.failed') mensaje = 'Solicitud JSON inválida';
+  res.status(status).json({ error: mensaje.slice(0, 200) });
+});
+
+// F7 (H-11): Express 4 NO captura los rechazos de los handlers async: un error de
+// BD (p. ej. un parámetro NaN en /api/reservar) generaba un unhandledRejection que
+// en Node >=15 tumba el proceso (DoS con una sola petición). De momento solo se
+// registra; el caso concreto de reservas se corrige de raíz en su commit (F10).
+process.on('unhandledRejection', (razon) => {
+  console.error('[gymnebula] promesa sin manejar:', razon);
 });
 
 // F1 (H-01): el puerto configurable por entorno (GYM_PORT) permite a la suite de
