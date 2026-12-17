@@ -98,10 +98,12 @@ app.get('/api/admin/ingresos', auth, (req, res) => {
 
 // F1 (H-01): el puerto configurable por entorno (GYM_PORT) permite a la suite de
 // tests arrancar esta aplicación en un puerto libre sin tocar el 3000 de producción.
+// F2 (H-02): el HOST también es configurable (despliegue atado a loopback).
 const PUERTO = Number(process.env.GYM_PORT || CONFIG.PUERTO);
+const HOST = process.env.GYM_HOST || CONFIG.HOST || '127.0.0.1';
 
 if (require.main === module) {
-  app.listen(PUERTO, () => {
-    console.log(`gymnebula-api escuchando en http://localhost:${PUERTO}`);
+  app.listen(PUERTO, HOST, () => {
+    console.log(`gymnebula-api escuchando en http://${HOST}:${PUERTO}`);
   });
 }
