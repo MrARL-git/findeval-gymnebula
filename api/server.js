@@ -96,6 +96,12 @@ app.get('/api/admin/ingresos', auth, (req, res) => {
   res.json({ mes: 'noviembre', cuotas: 18450, reservasPremium: 214 });
 });
 
-app.listen(CONFIG.PUERTO, () => {
-  console.log(`gymnebula-api escuchando en http://localhost:${CONFIG.PUERTO}`);
-});
+// F1 (H-01): el puerto configurable por entorno (GYM_PORT) permite a la suite de
+// tests arrancar esta aplicación en un puerto libre sin tocar el 3000 de producción.
+const PUERTO = Number(process.env.GYM_PORT || CONFIG.PUERTO);
+
+if (require.main === module) {
+  app.listen(PUERTO, () => {
+    console.log(`gymnebula-api escuchando en http://localhost:${PUERTO}`);
+  });
+}
