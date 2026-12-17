@@ -23,7 +23,10 @@ CREATE TABLE IF NOT EXISTS reservas (
   id INT AUTO_INCREMENT PRIMARY KEY,
   usuario_id INT NOT NULL,
   clase_id INT NOT NULL,
-  creada_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  creada_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  -- F10/H-10: una clase reservada por el mismo socio, una sola vez
+  UNIQUE KEY unica_por_socio (usuario_id, clase_id),
+  KEY idx_clase (clase_id)
 );
 
 -- F8/H-08 + F14/H-14: fuera el MD5 sin salt (legado de 2021) y las claves triviales
@@ -42,3 +45,9 @@ INSERT INTO clases (nombre, aforo, plazas_libres, horario) VALUES
   ('Pilates', 20, 9, 'Sa 11:00-12:00');
 
 INSERT INTO reservas (usuario_id, clase_id) VALUES (1,1), (1,2), (3,3), (2,1);
+
+-- F10/H-10: las semillas originales dejaban plazas_libres incoherentes (Spinning
+-- 18/6 con 2 reservas => aforo-reservas = 16, no 6). Ahora se recalculan a partir
+-- de las reservas realmente existentes, que es lo que decremente la API.
+UPDATE clases c
+SET plazas_libres = c.aforo - (SELECT COUNT(*) FROM reservas r WHERE r.clase_id = c.id);

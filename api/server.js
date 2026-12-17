@@ -157,10 +157,54 @@ app.get('/api/clases', async (req, res) => {
   res.json(clases);
 });
 
-app.post('/api/reservar', auth, async (req, res) => {
+// F10 (H-10): reservar con CONTROL DE AFORO y sin duplicados, en TRANSACCIÓN.
+// Antes: INSERT sin validar la clase (una inexistente o un id no numérico provocaban
+// un rechazo de la BD => unhandledRejection), sin tocar plazas_libres (el aforo se
+// ignoraba por completo) y aceptando reservas repetidas del mismo socio a la misma
+// clase. Ahora: 1) clase bloqueada FOR UPDATE; 2) 404 si no existe; 3) 409 si el
+// socio ya la tiene reservada; 4) decremento CONDICIONAL de plazas (UPDATE ... WHERE
+// plazas_libres > 0 => affectedRows 0 significa lleno, 409); 5) commit único.
+const CLAVE_DUPLICADA = 'ER_DUP_ENTRY';
+
+app.post('/api/reservar', auth, async (req, res, next) => {
   const claseId = Number(req.body && req.body.clase_id);
-  const [ok] = await db.query('INSERT INTO reservas (usuario_id, clase_id) VALUES (?,?)', [req.user.sub, claseId]);
-  res.status(201).json({ id: ok.insertId });
+  if (!Number.isInteger(claseId)) return res.status(400).json({ error: 'Falta clase_id numérico' });
+  const conn = await db.getConnection(); // (H-11): asyncH cubre este await también
+  try {
+    await conn.beginTransaction();
+    const [existentes] = await conn.query('SELECT id FROM clases WHERE id = ? FOR UPDATE', [claseId]);
+    if (!existentes.length) {
+      await conn.rollback();
+      conn.release();
+      return res.status(404).json({ error: 'Clase no encontrada' });
+    }
+    const [duplicada] = await conn.query(
+      'SELECT id FROM reservas WHERE usuario_id = ? AND clase_id = ?', [req.user.sub, claseId]);
+    if (duplicada.length) {
+      await conn.rollback();
+      conn.release();
+      return res.status(409).json({ error: 'Ya tienes una reserva para esa clase' });
+    }
+    const ocupadas = await conn.query(
+      'UPDATE clases SET plazas_libres = plazas_libres - 1 WHERE id = ? AND plazas_libres > 0', [claseId]);
+    if (ocupadas[0].affectedRows === 0) {
+      await conn.rollback();
+      conn.release();
+      return res.status(409).json({ error: 'La clase no tiene plazas libres' });
+    }
+    const [creada] = await conn.query('INSERT INTO reservas (usuario_id, clase_id) VALUES (?,?)',
+      [req.user.sub, claseId]);
+    await conn.commit();
+    conn.release();
+    res.status(201).json({ id: creada.insertId });
+  } catch (err) {
+    try { await conn.rollback(); } catch (e) { console.error('[gymnebula] rollback falló:', e.message); }
+    conn.release();
+    if (err.code === CLAVE_DUPLICADA) {
+      return res.status(409).json({ error: 'Ya tienes una reserva para esa clase' }); // carrera resuelta por la BD
+    }
+    next(err); // (H-11): asyncH evita cuelgues y rechazos sin manejar
+  }
 });
 
 app.get('/api/reservas/:id', auth, async (req, res) => {
