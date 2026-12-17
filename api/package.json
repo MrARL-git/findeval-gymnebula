@@ -1,16 +1,23 @@
 {
   "name": "gymnebula-api",
-  "version": "1.0.0",
-  "description": "API de reservas del gimnasio GymNebula (laboratorio con vulnerabilidades DELIBERADAS para practica de fin de evaluacion). NO desplegar fuera del laboratorio.",
+  "version": "1.1.0",
+  "description": "API de reservas del gimnasio GymNebula — fork remediado (opción B, módulo 5023). Material de laboratorio: NO desplegar fuera del laboratorio.",
   "main": "server.js",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node --check server.js && node --check config.js",
+    "test": "node --test tests/",
+    "test:unit": "node --test tests/unitarios.test.mjs",
+    "test:integracion": "node --test tests/integracion.test.mjs"
   },
   "dependencies": {
-    "cookie-parser": "1.4.6",
-    "ejs": "3.1.6",
-    "express": "4.17.1",
-    "jsonwebtoken": "8.5.1",
-    "mysql2": "2.3.3"
+    "ejs": "^3.1.10",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.11.5"
   }
 }
