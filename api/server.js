@@ -81,8 +81,15 @@ const md5Legado = (p) => crypto.createHash('md5').update(String(p)).digest('hex'
 
 app.get('/api/salud', (req, res) => res.json({ ok: true, servicio: 'gymnebula-api' }));
 
+// H-11: Express 4 no captura los rechazos de los handlers async: un error de BD
+// en una ruta dejaba la petición colgada (y el rechazo sin manejar). asyncH
+// convierte cada handler async en algo que Express puede enrutar a next(err).
+const asyncH = (fn) => (req, res, next) => {
+  Promise.resolve(fn(req, res, next)).catch(next);
+};
+
 // Registro de clientes nuevos desde la app
-app.post('/api/registro', async (req, res) => {
+app.post('/api/registro', asyncH(async (req, res) => {
   const { email, password, nombre } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Faltan email o password' });
   // F3 (H-03): lista blanca de roles. El `role` ya no puede venir del cuerpo de la
@@ -96,7 +103,7 @@ app.post('/api/registro', async (req, res) => {
   await db.query('INSERT INTO usuarios (email, password, nombre, role) VALUES (?,?,?,?)',
     [email, hashContraseña(password), nombre || '', rolFinal]);
   res.status(201).json({ ok: true });
-});
+}));
 
 // F9 (H-09): límite de intentos de login por IP con ventana deslizante fija en
 // memoria (compromiso documentado: en despliegues multi-instancia el contador
@@ -127,7 +134,7 @@ function limitarLogin(req, res, next) {
   next();
 }
 
-app.post('/api/login', limitarLogin, async (req, res) => {
+app.post('/api/login', limitarLogin, asyncH(async (req, res) => {
   const { email, password } = req.body || {};
   const [filas] = await db.query('SELECT id, email, nombre, role, password FROM usuarios WHERE email = ?', [email]);
   const u = filas[0];
@@ -150,12 +157,12 @@ app.post('/api/login', limitarLogin, async (req, res) => {
   const token = jwt.sign({ sub: u.id, email: u.email, nombre: u.nombre, role: u.role },
     CONFIG.JWT_SECRET, { expiresIn: CONFIG.JWT_EXPIRA });
   res.json({ token, usuario: { id: u.id, nombre: u.nombre, role: u.role } });
-});
+}));
 
-app.get('/api/clases', async (req, res) => {
+app.get('/api/clases', asyncH(async (req, res) => {
   const [clases] = await db.query('SELECT id, nombre, aforo, plazas_libres, horario FROM clases ORDER BY horario');
   res.json(clases);
-});
+}));
 
 // F10 (H-10): reservar con CONTROL DE AFORO y sin duplicados, en TRANSACCIÓN.
 // Antes: INSERT sin validar la clase (una inexistente o un id no numérico provocaban
@@ -166,7 +173,7 @@ app.get('/api/clases', async (req, res) => {
 // plazas_libres > 0 => affectedRows 0 significa lleno, 409); 5) commit único.
 const CLAVE_DUPLICADA = 'ER_DUP_ENTRY';
 
-app.post('/api/reservar', auth, async (req, res, next) => {
+app.post('/api/reservar', auth, asyncH(async (req, res, next) => {
   const claseId = Number(req.body && req.body.clase_id);
   if (!Number.isInteger(claseId)) return res.status(400).json({ error: 'Falta clase_id numérico' });
   const conn = await db.getConnection(); // (H-11): asyncH cubre este await también
@@ -205,9 +212,10 @@ app.post('/api/reservar', auth, async (req, res, next) => {
     }
     next(err); // (H-11): asyncH evita cuelgues y rechazos sin manejar
   }
-});
+}));
 
-app.get('/api/reservas/:id', auth, async (req, res) => {
+// H-11: el envoltorio asyncH también cubre el await de getConnection() anterior al try.
+app.get('/api/reservas/:id', auth, asyncH(async (req, res) => {
   // F4 (H-04): control de propiedad (anti-IDOR). Antes la consulta devolvía la
   // reserva de CUALQUIER usuario dado su identificador (con el email del socio
   // incluido). Ahora el dueño forma parte de la condición: una reserva ajena
@@ -222,7 +230,7 @@ app.get('/api/reservas/:id', auth, async (req, res) => {
   );
   if (!filas.length) return res.status(404).json({ error: 'Reserva no encontrada' });
   res.json(filas[0]);
-});
+}));
 
 // Diploma personalizado para la pared del gimnasio
 // F5 (H-05): el texto del usuario ya no se interpola en la PLANTILLA. Antes
