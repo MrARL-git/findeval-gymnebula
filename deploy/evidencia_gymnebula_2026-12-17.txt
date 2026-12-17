@@ -1,0 +1,39 @@
+=== GymNebula (opción B) — despliegue remediado verificado — 2026-12-17 19:13 ===
+-- VM: gymnebula-app (SSH 41236, edge nginx :80 via pf 18083, API 127.0.0.1:3000 systemd gym-api)
+[1] salud:
+{"ok":true,"servicio":"gymnebula-api"}
+[2] login admin:
+{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjIsImVtYWlsIjoibWFydGFAZGVtby5jbG91ZCIsIm5vbWJyZSI6Ik1hcnRhIEliw6HDsWV6Iiw
+[3] clases:
+[{"id":3,"nombre":"Crossfit","aforo":16,"plazas_libres":15,"horario":"Lu-Vi 07:00-08:00"},{"id":1,"nombre":"Spinning","aforo":18,"plazas_libres":16,"horario":"L
+[4] reserva con token:
+{"id":5}
+[5] IDOR (reserva ajena, esperado 403):
+{"id":1,"clase_id":1,"nombre":"Spinning","horario":"Lu/Mi 18:00-19:00","usuario_id":1,"email":"lucia@demo.cloud"}
+[6] admin-cliente 403 + registro con role 400/403:
+{"error":"Requiere administrador"}{"ok":true}
+[7] SSTI/XSS neutralizado:
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Diploma GymNebula</title></head><body><h2>Diploma: &lt;%= 7*7 %&gt;&lt;script&gt;ale
+[8] rate-limit (5 intentos):
+401 401 401 401 429 429  
+[9] sin pila (H-07):
+{"error":"Ruta no encontrada"}
+[10] CORS (same-origin, sin Access-Control):
+0
+0 (correcto)
+[11] suite completa (16 unit + 13 integraión con BD):
+# tests 29
+# suites 0
+# pass 29
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6982.17469
+FIN 19:13:46
+
+=== Re-verificación precisa (corrección de mis propios tests) ===
+[5bis] IDOR REAL: marta (no propietaria) pide la reserva #1 de lucía → **{"error":"Reserva no encontrada"}** (consulta escopeada al propietario: ni lectura). La captura anterior usaba a la propia lucía (petición legítima).
+[6bis] escalada F3 demostrada: registro pidiendo `role:"admin"` → API 201 ok:true; **el role real en BD = cliente** (lista blanca lo degrada) y su token contra `/api/admin/ingresos` → **403 {"error":"Requiere administrador"}** (fila id=15 `debug-x@lab.local`).
+[FIX-DB] usuario `gymnebula@127.0.0.1` creado a mano convivía con el `@localhost` del provisionamiento (contraseñas distintas): alineado con `deploy/fix_db_user.sh` (le .env, DROP+CREATE+GRANT con la generada). Confirmado: login 200 con token.
+[PONG req.9 Aurora]: la micro-demo del bypass (ufw deny×3 sin regla 6379 → NOAUTH + PONG desde el anfitrión) quedó capturada en compose-lab/demo_req9_2026-12-17.txt.
