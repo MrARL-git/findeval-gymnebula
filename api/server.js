@@ -80,10 +80,17 @@ app.post('/api/reservar', auth, async (req, res) => {
 });
 
 app.get('/api/reservas/:id', auth, async (req, res) => {
+  // F4 (H-04): control de propiedad (anti-IDOR). Antes la consulta devolvía la
+  // reserva de CUALQUIER usuario dado su identificador (con el email del socio
+  // incluido). Ahora el dueño forma parte de la condición: una reserva ajena
+  // responde 404, igual que una inexistente (sin revelar cuál es la diferencia).
+  const idReserva = Number(req.params.id);
+  if (!Number.isInteger(idReserva)) return res.status(404).json({ error: 'Reserva no encontrada' });
   const [filas] = await db.query(
     'SELECT r.id, r.clase_id, c.nombre, c.horario, r.usuario_id, u.email FROM reservas r ' +
-    'JOIN clases c ON c.id = r.clase_id JOIN usuarios u ON u.id = r.usuario_id WHERE r.id = ?',
-    [Number(req.params.id)]
+    'JOIN clases c ON c.id = r.clase_id JOIN usuarios u ON u.id = r.usuario_id ' +
+    'WHERE r.id = ? AND r.usuario_id = ?',
+    [idReserva, req.user.sub]
   );
   if (!filas.length) return res.status(404).json({ error: 'Reserva no encontrada' });
   res.json(filas[0]);
