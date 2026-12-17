@@ -98,7 +98,36 @@ app.post('/api/registro', async (req, res) => {
   res.status(201).json({ ok: true });
 });
 
-app.post('/api/login', async (req, res) => {
+// F9 (H-09): límite de intentos de login por IP con ventana deslizante fija en
+// memoria (compromiso documentado: en despliegues multi-instancia el contador
+// debería vivir en un almacén compartido tipo Redis; aquí la instancia en el
+// despliegue es única y la API solo recibe tráfico de nginx en loopback).
+const LIMITE_LOGIN = { maxFallos: 5, ventanaMs: 60 * 1000 };
+const intentosLogin = new Map(); // ip -> { fallos, inicio }
+
+function registrarFalloLogin(ip) {
+  const ahora = Date.now();
+  let estado = intentosLogin.get(ip);
+  if (!estado || ahora - estado.inicio > LIMITE_LOGIN.ventanaMs) {
+    estado = { fallos: 0, inicio: ahora };
+    intentosLogin.set(ip, estado);
+  }
+  estado.fallos += 1;
+  if (intentosLogin.size > 10000) { // higiene de memoria (flores de IPs falsas)
+    for (const [k, v] of intentosLogin) if (ahora - v.inicio > LIMITE_LOGIN.ventanaMs) intentosLogin.delete(k);
+  }
+}
+
+function limitarLogin(req, res, next) {
+  const estado = intentosLogin.get(req.ip);
+  if (estado && Date.now() - estado.inicio <= LIMITE_LOGIN.ventanaMs &&
+      estado.fallos >= LIMITE_LOGIN.maxFallos) {
+    return res.status(429).json({ error: 'Demasiados intentos de acceso; inténtelo más tarde' });
+  }
+  next();
+}
+
+app.post('/api/login', limitarLogin, async (req, res) => {
   const { email, password } = req.body || {};
   const [filas] = await db.query('SELECT id, email, nombre, role, password FROM usuarios WHERE email = ?', [email]);
   const u = filas[0];
@@ -114,7 +143,10 @@ app.post('/api/login', async (req, res) => {
       console.error('[gymnebula] migración de hash pendiente para el usuario', u.id, e.message);
     }
   }
-  if (!autenticado) return res.status(401).json({ error: 'Credenciales inválidas' });
+  if (!autenticado) { // F9 (H-09): solo los fallos consumen el contador
+    registrarFalloLogin(req.ip);
+    return res.status(401).json({ error: 'Credenciales inválidas' });
+  }
   const token = jwt.sign({ sub: u.id, email: u.email, nombre: u.nombre, role: u.role },
     CONFIG.JWT_SECRET, { expiresIn: CONFIG.JWT_EXPIRA });
   res.json({ token, usuario: { id: u.id, nombre: u.nombre, role: u.role } });
