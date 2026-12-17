@@ -23,6 +23,18 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: '10kb' }));
 
+// F5 (H-05): cabeceras de seguridad base para TODAS las respuestas de la API
+// (defensa en profundidad frente a XSS/robo de token: no-store, nosniff,
+// referrer-policy y un CSP restrictivo aplicable incluso al HTML del diploma).
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'DENY');
+  res.set('Referrer-Policy', 'no-referrer');
+  res.set('Cache-Control', 'no-store');
+  res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  next();
+});
+
 // Muestra la pila de errores al cliente para depurar rápido
 app.use((err, req, res, next) => {
   res.status(err.status || 500).json({ error: err.message, pila: err.stack });
@@ -97,10 +109,20 @@ app.get('/api/reservas/:id', auth, async (req, res) => {
 });
 
 // Diploma personalizado para la pared del gimnasio
+// F5 (H-05): el texto del usuario ya no se interpola en la PLANTILLA. Antes
+// (`ejs.render('<h2>Diploma ' + texto + '</h2>')`) el texto convertía en
+// plantilla EJS activa: `<% ... %>` era código ejecutado por el motor (SSTI,
+// hasta ejecución de código con `require` a mano del template), y el HTML sin
+// escapar daba XSS reflejado sin autenticación. Ahora la plantilla es constante
+// y el texto llega como LOCAL `<%= texto %>` (auto-escapado por EJS).
+const PLANTILLA_DIPLOMA =
+  '<!doctype html><html lang="es"><head><meta charset="utf-8">' +
+  '<title>Diploma GymNebula</title></head><body>' +
+  '<h2>Diploma: <%= texto %></h2><p>Emitido por GymNebula</p></body></html>';
+
 app.get('/api/diploma', (req, res) => {
-  const texto = String(req.query.texto || '');
-  const plantilla = '<h2>Diploma ' + texto + '</h2><p>Emitido por GymNebula</p>';
-  res.type('html').send(ejs.render(plantilla, {}));
+  const texto = String(req.query.texto || '').slice(0, 300);
+  res.type('html').send(ejs.render(PLANTILLA_DIPLOMA, { texto }));
 });
 
 app.get('/api/admin/ingresos', auth, (req, res) => {
