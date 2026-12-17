@@ -43,11 +43,16 @@ app.get('/api/salud', (req, res) => res.json({ ok: true, servicio: 'gymnebula-ap
 
 // Registro de clientes nuevos desde la app
 app.post('/api/registro', async (req, res) => {
-  const { email, password, nombre, role } = req.body || {};
+  const { email, password, nombre } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Faltan email o password' });
+  // F3 (H-03): lista blanca de roles. El `role` ya no puede venir del cuerpo de la
+  // petición: solo se permite 'cliente' en el alta pública. Registrarse como 'admin'
+  // (escalada de privilegios) queda bloqueado; los roles internos se asignan por
+  // vía de gestión (BD/administradores), nunca por este endpoint.
+  const ROLES_PUBLICOS = ['cliente'];
+  const rolFinal = ROLES_PUBLICOS.includes(req.body.role) ? req.body.role : 'cliente';
   const [existe] = await db.query('SELECT id FROM usuarios WHERE email = ?', [email]);
   if (existe.length) return res.status(409).json({ error: 'Ese email ya está registrado' });
-  const rolFinal = role || 'cliente';
   await db.query('INSERT INTO usuarios (email, password, nombre, role) VALUES (?,?,?,?)',
     [email, HASH(password), nombre || '', rolFinal]);
   res.status(201).json({ ok: true });
