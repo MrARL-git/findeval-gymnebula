@@ -89,15 +89,18 @@ const asyncH = (fn) => (req, res, next) => {
 };
 
 // Registro de clientes nuevos desde la app
+// F3 (H-03): lista blanca de roles. El `role` ya no puede venir del cuerpo de la
+// petición: solo se permite 'cliente' en el alta pública. Registrarse como 'admin'
+// (escalada de privilegios) queda bloqueado; los roles internos se asignan por
+// vía de gestión (BD/administradores), nunca por este endpoint.
+// rolElegible() es pura para que la suite unitaria pueda auditarla.
+const ROLES_PUBLICOS = ['cliente'];
+const rolElegible = (rol) => (ROLES_PUBLICOS.includes(rol) ? rol : 'cliente');
+
 app.post('/api/registro', asyncH(async (req, res) => {
   const { email, password, nombre } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Faltan email o password' });
-  // F3 (H-03): lista blanca de roles. El `role` ya no puede venir del cuerpo de la
-  // petición: solo se permite 'cliente' en el alta pública. Registrarse como 'admin'
-  // (escalada de privilegios) queda bloqueado; los roles internos se asignan por
-  // vía de gestión (BD/administradores), nunca por este endpoint.
-  const ROLES_PUBLICOS = ['cliente'];
-  const rolFinal = ROLES_PUBLICOS.includes(req.body.role) ? req.body.role : 'cliente';
+  const rolFinal = rolElegible(req.body.role);
   const [existe] = await db.query('SELECT id FROM usuarios WHERE email = ?', [email]);
   if (existe.length) return res.status(409).json({ error: 'Ese email ya está registrado' });
   await db.query('INSERT INTO usuarios (email, password, nombre, role) VALUES (?,?,?,?)',
@@ -244,9 +247,12 @@ const PLANTILLA_DIPLOMA =
   '<title>Diploma GymNebula</title></head><body>' +
   '<h2>Diploma: <%= texto %></h2><p>Emitido por GymNebula</p></body></html>';
 
+// renderDiploma es puro para la suite unitaria: el texto del usuario es SIEMPRE
+// un local, nunca parte de la plantilla, y EJS lo auto-escapa (H-05).
+const renderDiploma = (texto) => ejs.render(PLANTILLA_DIPLOMA, { texto: String(texto || '').slice(0, 300) });
+
 app.get('/api/diploma', (req, res) => {
-  const texto = String(req.query.texto || '').slice(0, 300);
-  res.type('html').send(ejs.render(PLANTILLA_DIPLOMA, { texto }));
+  res.type('html').send(renderDiploma(req.query.texto));
 });
 
 app.get('/api/admin/ingresos', auth, (req, res) => {
@@ -269,10 +275,9 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: mensaje.slice(0, 200) });
 });
 
-// F7 (H-11): Express 4 NO captura los rechazos de los handlers async: un error de
-// BD (p. ej. un parámetro NaN en /api/reservar) generaba un unhandledRejection que
-// en Node >=15 tumba el proceso (DoS con una sola petición). De momento solo se
-// registra; el caso concreto de reservas se corrige de raíz en su commit (F10).
+// H-11: red de seguridad FINAL: con asyncH las rutas no generan rechazos sin
+// manejar; si algo se escapa (un plugin, un callback de librería), solo se
+// registra para no tumbar el proceso.
 process.on('unhandledRejection', (razon) => {
   console.error('[gymnebula] promesa sin manejar:', razon);
 });
@@ -288,3 +293,20 @@ if (require.main === module) {
     console.log(`gymnebula-api escuchando en http://${HOST}:${PUERTO}`);
   });
 }
+
+// Exports SOLO para la suite de tests (api/tests/): nada en producción depende de esto.
+module.exports = {
+  app,
+  db,
+  CONFIG,
+  auth,
+  rolElegible,
+  ROLES_PUBLICOS,
+  hashContraseña,
+  verificarContraseña,
+  renderDiploma,
+  limitarLogin,
+  registrarFalloLogin,
+  resetearLimitadorLogin: () => intentosLogin.clear(),
+  LIMITE_LOGIN
+};

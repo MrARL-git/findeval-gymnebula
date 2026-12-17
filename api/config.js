@@ -28,7 +28,10 @@ module.exports = {
     database: process.env.GYM_DB_NAME || 'gymnebula',
     charset: 'utf8mb4',
     waitForConnections: true,
-    connectionLimit: 10
+    connectionLimit: 10,
+    // MySQL 8 con caching_sha2_password y sin contraseña cacheada exige aceptar la
+    // clave pública del servidor; no es necesario con MariaDB (mysql_native_password).
+    allowPublicKeyRetrieval: process.env.GYM_DB_ALLOW_PUBKEY === '1'
   },
   // F1 (H-01): el puerto pasa a poder sobrescribirse por entorno (GYM_PORT) para
   // permitir a la suite de tests arrancar la API en un puerto libre.
