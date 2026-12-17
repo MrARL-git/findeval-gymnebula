@@ -1,0 +1,41 @@
+# Systemd unit — GymNebula API (instalada por deploy/prov_gymnebula.sh en /opt/gymnebula)
+# La API escucha SOLO en loopback (GYM_HOST=127.0.0.1, GYM_PORT=3000): nginx publica el 80
+# y hace proxy de /api. Ubuntu 24.04.
+[Unit]
+Description=GymNebula API (Node/Express, laboratorio 5023)
+After=network-online.target mariadb.service
+Wants=network-online.target
+Wants=mariadb.service
+
+[Service]
+Type=simple
+User=gym-api
+Group=gym-api
+WorkingDirectory=/opt/gymnebula/api
+# Secretos y puertos: fichero 0600 con GYM_JWT_SECRET / GYM_DB_PASSWORD / GYM_PORT / GYM_HOST
+EnvironmentFile=/opt/gymnebula/api/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=3
+
+# ----- Harden básico compatible con Node -----
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target
