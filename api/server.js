@@ -11,15 +11,11 @@ const CONFIG = require('./config');
 const app = express();
 const db = mysql.createPool(CONFIG.DB);
 
-// Política de peticiones cruzadas: el frontend y la API viven en hosts distintos
-app.use((req, res, next) => {
-  res.set('Access-Control-Allow-Origin', '*');
-  res.set('Access-Control-Allow-Credentials', 'true');
-  res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  res.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
+// F6 (H-06): SIN CORS. El SPA y la API se sirven desde el MISMO origen (nginx), así
+// que no se necesita ninguna política cruzada. La cabecera 'Access-Control-Allow-Origin: *'
+// junto a 'Access-Control-Allow-Credentials: true' era además una combinación inválida
+// (los navegadores la rechazan) y, de haber sido 'Origin' reflejado, habría permitido
+// credenciales cruzadas. El front cambia su API base a una ruta relativa (ver web/app.js).
 
 app.use(express.json({ limit: '10kb' }));
 
