@@ -9,7 +9,7 @@ Autor del fork: Rodriguez Alejandro (rodriguez.alejandro@lab.local) · Fecha de 
 |---|---|---|
 | Original (opción B) | `C:/Users/ARL/AppData/Local/hermes/cache/scratch/gymnebula` (commit 11758aa) | Código con vulnerabilidades deliberadas, tal como se entregó |
 | Fork remediado (este informe) | `C:/Users/ARL/HERMES_LAUNCHPAD/gymnebula/v1` (rama `main`) | Remediaciación por hallazgos, un commit por grupo |
-| URL del fork remoto | **[COMPLETAR: https://github.com/<alumno>/gymnebula-v1]** | Sin `git push` por consigna: la URL queda como marcador para publicar |
+| URL del fork remoto | **https://github.com/MrARL-git/findeval-gymnebula** | Publicado en GitHub (fork del original con los commits de remediación: ver tabla) |
 
 Stack: Node.js 18+ · Express 4 · JWT (HS256) · mysql2 · ejs (solo diploma) · SPA estática (`web/`) · MariaDB/MySQL `gymnebula`.
 Método: lectura línea a línea de los 5 ficheros del código (91 líneas de `server.js`, 12 de `config.js`, 89 de `web/app.js`, 40 de `setup.sql`, 16 de `package.json` + `index.html`), verificación con sintaxis `node --check` y **evidencia ejecutada** en copias desechables del original y del fork (curl + JWT forjados). Los comandos de explotación de este informe se ejecutaron de verdad en laboratorio; ninguno se lanzó fuera del equipo propio.
