@@ -37,3 +37,12 @@ FIN 19:13:46
 [6bis] escalada F3 demostrada: registro pidiendo `role:"admin"` → API 201 ok:true; **el role real en BD = cliente** (lista blanca lo degrada) y su token contra `/api/admin/ingresos` → **403 {"error":"Requiere administrador"}** (fila id=15 `debug-x@lab.local`).
 [FIX-DB] usuario `gymnebula@127.0.0.1` creado a mano convivía con el `@localhost` del provisionamiento (contraseñas distintas): alineado con `deploy/fix_db_user.sh` (le .env, DROP+CREATE+GRANT con la generada). Confirmado: login 200 con token.
 [PONG req.9 Aurora]: la micro-demo del bypass (ufw deny×3 sin regla 6379 → NOAUTH + PONG desde el anfitrión) quedó capturada en compose-lab/demo_req9_2026-12-17.txt.
+
+=== Repaso pre-defensa (19:0x) ===
+- UFW: borrado el «allow OpenSSH» genérico; ahora `22/tcp ALLOW IN 10.0.2.2 # gestion NAT` + 80/tcp público. Verificado a posteriori que la sesión SSH sigue viva vía la regla de gestión.
+- pf del anfitrión: fuera `sshtest` (41222→22) y `webapp` (8080→80) que duplicaban el 80. Quedan SOLO `gymssh` 41236→22 y `gymweb` 18083→80, ambos atados a 127.0.0.1. El 3000 y el 3306 sin ningún mapeo.
+- nginx: `server_tokens off` añadido al vhost — la cabecera pasa de `Server: nginx/1.24.0` a `Server: nginx`. Timeouts del proxy ya existían (5s/15s/15s) — verificados en el conf. `nginx -t` OK + reload + salud 200.
+- Suite 29/29 verificada en la VM tras alinear la BD (16 unitarios + 13 de integración contra su MariaDB). El ajuste posterior de nginx (server_tokens) es conf estático del edge: salud 200 tras reload confirma que no toca la API.
+- Casos 409 (duplicado/sin plazas) y 404 (clase inexistente): cubiertos por `integracion.test.mjs` (líneas 176/187/215) — pass en la VM.
+- Servicios active+enabled: gymnebula-api, nginx, mariadb. Escucha: 80 y 22 públicos; 3000 y 3306 solo loopback.
+- Informe: añadida sección 6 (arquitectura, tabla de flujos, verificación adicional del panel, Docker justificado, análisis de caída, checklist del edge). Sección 8 actualizada (rama `remediado` publicada).

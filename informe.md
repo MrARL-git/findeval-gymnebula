@@ -256,7 +256,57 @@ Severidad en escala CVSS-v3.1 aproximada (0–10; el vector entre paréntesis). 
 - **npm audit en la VM**: la revisión de CVEs es estática (H-12); el `npm audit` real se corre en la VM tras `npm ci` (paso del prov + README).
 - **Pentest manual con datos de terceros**: no se atacaron sistemas ajenos; toda explotación se ejecutó en copias locales del laboratorio.
 
-## 6. Cómo reproducir todo
+## 6. Arquitectura desplegada e infraestructura (evidencia en vivo)
+
+> Todo lo que se cuenta aquí está verificado el mismo día de la defensa sobre la VM real; comandos y salidas en `deploy/evidencia_gymnebula_2026-12-17.txt`.
+
+### 6.1 Qué hay desplegado y dónde
+
+Una sola VM Ubuntu 24.04 (`gymnebula-app`, VirtualBox NAT 10.0.2.0/24). La opción B son dos capas y la BD; cada pieza en su sitio:
+
+| Pieza | Dónde vive | Puerto | Por qué así |
+|---|---|---|---|
+| SPA estática | nginx, `root /opt/gymnebula/web` | :80 | es lo único que el usuario pide directo; el edge es nginx |
+| API Node/Express | systemd `gymnebula-api`, usuario `gym-api` | 127.0.0.1:3000 | la API no debe verse desde fuera: solo nginx la alcanza, por loopback |
+| MariaDB | `mariadb` del sistema | 127.0.0.1:3306 (`bind-address = 127.0.0.1`) | solo la toca la API; el root queda tras socket local |
+
+En el anfitrión solo hay DOS mapeos de NAT y ambos atados a `127.0.0.1`: `gymweb` 18083→80 y `gymssh` 41236→22. Nada más queda publicado: el 3000 y el 3306 ni siquiera existen para el anfitrión, mucho menos para Internet.
+
+### 6.2 Tabla de flujos (todo lo que no esté aquí está DENEGADO)
+
+| Origen → Destino | Qué permite | Por qué |
+|---|---|---|
+| usuario → nginx :80 (vía pf 18083) | catálogo, SPA, `/api/*` públicas | es la app pública |
+| nginx → 127.0.0.1:3000 | `proxy_pass` de `/api/` | patrón edge interno |
+| API → 127.0.0.1:3306 | pool mysql2 | único consumidor de la BD |
+| equipo de gestión → :22 | regla ufw `22/tcp → 10.0.2.2` + pf en loopback | administración solo desde la máquina de gestión |
+| rest | — | UFW `default deny (incoming)`; no hay más reglas |
+
+### 6.3 Administración y verificación adicional (req. 4 y 6)
+
+El SSH solo entra desde la IP de gestión (10.0.2.2, el anfitrión) — no es "allow OpenSSH" del mundo. El panel de administración de GymNebula son los endpoints `/api/admin/*`, y su verificación extra es una capa DE MÁS sobre el login: el JWT debe llevar rol `admin` (`requireAdmin`), y ese rol nadie puede autoproclamárselo al registrarse (H-03: lista blanca; hoy quedó demostrado — un registro pidiendo `role=admin` persiste como `cliente` y su token recibe 403 en métricas). Encima del todo, el login que alimenta ese JWT está protegido con rate-limit por IP (5 fallos/60 s, H-09).
+
+### 6.4 Sobre Docker (req. 9) — decisión justificada, no dogma
+
+Aquí no lo uso. Para una aplicación con dos capas no necesito imágenes, registry ni capas de red extra, y el aislamiento que Docker aportaría lo doy por otra vía: systemd con `NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`, sin `/home` y con `RestrictAddressFamilies`, más UFW con denegación por defecto. Lo que SÍ probé en laboratorio (importante saberlo antes de defender): publicar puertos con Docker escribe reglas de iptables por encima del firewall de la máquina (bypass de la cadena `DOCKER` — un Redis con UFW cerrado contesta igual), porque los paquetes van a la cadena FORWARD del bridge y no al INPUT de la NIC. Sin Docker, la superficie publicada es exactamente la del NAT del anfitrión: dos puertos y nada más, sin sorpresas de cadenas intermedias.
+
+### 6.5 Si una pieza cae (req. 10)
+
+Soy monomáquina por diseño (opción de dificultad media): la unidad de fallo es la VM completa. Dentro, la degradación no es un todo-o-nada: si cae la API, systemd la relanza en 3 s (`Restart=on-failure`) y, mientras tanto, nginx resuelve pero el borde da 502; si cae MariaDB, la SPA sigue servida y el catálogo deja de responder con un error genérico (sin fugas de pila, H-07); si cae nginx, el servicio entero deja de ser accesible — y ahí entra la foto previa (`snapshot` "defensa") para recuperar el estado verificado en un minuto y estar operativo de nuevo en la demo.
+
+### 6.6 Checklist de bastionado del edge (req. 8), medido hoy
+
+| Punto del checklist | Resultado en la VM |
+|---|---|
+| información expuesta | `server_tokens off` — la cabecera `Server` no revela versión |
+| índices | sin `autoindex`; `try_files … =404` — imposible listados de directorio |
+| métodos | solo los definidos por la API; PUT/DELETE no existen → 404/405 JSON |
+| timeouts | `proxy_connect_timeout 5s`, `proxy_read_timeout 15s`, `proxy_send_timeout 15s` — sin peticiones eternas al backend |
+| cuerpo | `client_max_body_size 10k` — payloads absurdos mueren en el edge |
+| cabeceras de seguridad | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, CSP `default-src 'self'…` (`always` en el servidor) |
+| logs | access y error en `/var/log/nginx/` activos (revisables en la defensa) |
+
+## 7. Cómo reproducir todo
 
 ```bash
 # 1) sintaxis de TODOS los ficheros entregados
@@ -272,7 +322,7 @@ cd /opt/gymnebula/api && sudo bash ../deploy/prov_gymnebula.sh   # siembra y arr
 npm test                                                         # integración contra la BD real
 ```
 
-## 7. Commits del fork (rama `main`, sin push)
+## 8. Commits del fork (rama `remediado`, publicada en GitHub)
 
 | Commit | Contenido |
 |---|---|
