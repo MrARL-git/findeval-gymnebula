@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><title>GymNebula — reserva tu clase</title><link rel="stylesheet" href="style.css"></head>
+<body>
+  <h1>GymNebula</h1>
+  <p class="sub">Reservas de clases del gimnasio</p>
+  <div id="zona-login">
+    <h3>Entrar</h3>
+    <input id="email" placeholder="email"><input id="pass" type="password" placeholder="clave">
+    <button onclick="entrar()">Entrar</button>
+    <p>Registro: rellena email+nombre+clave y pulsa Crear cuenta</p>
+    <input id="nombre" placeholder="nombre"><button onclick="crear()">Crear cuenta</button>
+  </div>
+  <div id="zona-app" hidden>
+    <h3 id="hola"></h3>
+    <table id="tabla-clases"><thead><tr><th>Clase</th><th>Horario</th><th>Plazas</th><th></th></tr></thead><tbody></tbody></table>
+    <input id="reserva-id" placeholder="Nº de reserva a consultar"><button onclick="ver_reserva()">Ver reserva</button>
+    <pre id="reserva-out"></pre>
+    <a href="#" onclick="diploma(); return false;">Diploma</a> ·
+    <a href="#" onclick="ingresos(); return false;">Ingresos (admin)</a> ·
+    <button onclick="location.reload()">Salir</button>
+  </div>
+  <p id="msg"></p>
+  <script src="app.js"></script>
+</body>
+</html>

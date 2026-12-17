@@ -1,0 +1,7 @@
+body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; }
+h1 { color: #7c3aed; }
+input { margin: .2rem; padding: .4rem; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border: 1px solid #ddd; padding: .5rem; }
+button, a, pre { margin: .3rem; }
+.sub { color: #666; }
