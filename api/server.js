@@ -50,7 +50,34 @@ function auth(req, res, next) {
   next();
 }
 
-const HASH = p => crypto.createHash('md5').update(String(p)).digest('hex');
+// F8 (H-08): hashing de contraseñas con scrypt (N=16384, r=8, p=1, salt de 16 bytes,
+// clave de 64) con formato 'scrypt$N$r$p$saltB64$hashB64' (estilo werkzeug) y
+// verificación en tiempo constante. El MD5 original no tenía salt (se puede
+// pre-calcular y buscar a lo bruto) y las filas se comparaban con !==.
+function hashContraseña(contrasena) {
+  const salt = crypto.randomBytes(16);
+  const N = 16384, r = 8, p = 1, clave = 64;
+  const hash = crypto.scryptSync(String(contrasena), salt, clave, { N, r, p });
+  return ['scrypt', N, r, p, salt.toString('base64'), hash.toString('base64')].join('$');
+}
+
+function verificarContraseña(contrasena, guardada) {
+  const partes = String(guardada || '').split('$');
+  if (partes.length !== 6 || partes[0] !== 'scrypt') return false;
+  const N = Number(partes[1]), r = Number(partes[2]), p = Number(partes[3]);
+  if (![N, r, p].every(Number.isInteger) || N < 16384 || r < 8 || p < 1) return false;
+  const esperado = Buffer.from(partes[5], 'base64');
+  if (esperado.length < 32) return false;
+  const calculado = crypto.scryptSync(
+    String(contrasena), Buffer.from(partes[4], 'base64'), esperado.length, { N, r, p });
+  return calculado.length === esperado.length && crypto.timingSafeEqual(calculado, esperado);
+}
+
+// Migración H-08: filas antiguas en MD5 (32 hex, sin salt) se aceptan UNA vez y se
+// recalculan a scrypt al primer login correcto. Queda documentado en api/README.md
+// y debe retirarse cuando no queden filas MD5 (deshabilita claves triviales pre-migración).
+const esMd5Legado = (v) => /^[0-9a-f]{32}$/i.test(String(v || ''));
+const md5Legado = (p) => crypto.createHash('md5').update(String(p)).digest('hex');
 
 app.get('/api/salud', (req, res) => res.json({ ok: true, servicio: 'gymnebula-api' }));
 
@@ -67,7 +94,7 @@ app.post('/api/registro', async (req, res) => {
   const [existe] = await db.query('SELECT id FROM usuarios WHERE email = ?', [email]);
   if (existe.length) return res.status(409).json({ error: 'Ese email ya está registrado' });
   await db.query('INSERT INTO usuarios (email, password, nombre, role) VALUES (?,?,?,?)',
-    [email, HASH(password), nombre || '', rolFinal]);
+    [email, hashContraseña(password), nombre || '', rolFinal]);
   res.status(201).json({ ok: true });
 });
 
@@ -75,9 +102,21 @@ app.post('/api/login', async (req, res) => {
   const { email, password } = req.body || {};
   const [filas] = await db.query('SELECT id, email, nombre, role, password FROM usuarios WHERE email = ?', [email]);
   const u = filas[0];
-  if (!u || u.password !== HASH(password)) return res.status(401).json({ error: 'Credenciales inválidas' });
+  // F8 (H-08): verificación scrypt en tiempo constante; las filas legadas en MD5 se
+  // migran a scrypt transparentemente en su primer login correcto (ver comentario
+  // junto a esMd5Legado).
+  let autenticado = u ? verificarContraseña(password, u.password) : false;
+  if (u && !autenticado && esMd5Legado(u.password) && md5Legado(password) === u.password.toLowerCase()) {
+    autenticado = true;
+    try {
+      await db.query('UPDATE usuarios SET password = ? WHERE id = ?', [hashContraseña(password), u.id]);
+    } catch (e) { // (F7): la migración no debe romper el login si la BD falla aquí
+      console.error('[gymnebula] migración de hash pendiente para el usuario', u.id, e.message);
+    }
+  }
+  if (!autenticado) return res.status(401).json({ error: 'Credenciales inválidas' });
   const token = jwt.sign({ sub: u.id, email: u.email, nombre: u.nombre, role: u.role },
-    CONFIG.JWT_SECRET, { expiresIn: '24h' });
+    CONFIG.JWT_SECRET, { expiresIn: CONFIG.JWT_EXPIRA });
   res.json({ token, usuario: { id: u.id, nombre: u.nombre, role: u.role } });
 });
 

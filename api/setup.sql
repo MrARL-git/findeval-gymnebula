@@ -5,7 +5,8 @@ USE gymnebula;
 CREATE TABLE IF NOT EXISTS usuarios (
   id INT AUTO_INCREMENT PRIMARY KEY,
   email VARCHAR(150) NOT NULL UNIQUE,
-  password VARCHAR(64) NOT NULL,
+  -- F8/H-08: el hash 'scrypt$...' ocupa ~135 caracteres (el MD5 cabía en 64)
+  password VARCHAR(255) NOT NULL,
   nombre VARCHAR(80) NOT NULL,
   role VARCHAR(20) NOT NULL DEFAULT 'cliente'
 );
@@ -25,11 +26,14 @@ CREATE TABLE IF NOT EXISTS reservas (
   creada_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Passwords en MD5 (legado de la migración de 2021): cliente 123456, encargada Gest2026
+-- F8/H-08 + F14/H-14: fuera el MD5 sin salt (legado de 2021) y las claves triviales
+-- tipo '123456'. Contraseñas hasheadas con scrypt N=16384 r=8 p=1 en el formato
+-- 'scrypt$N$r$p$saltB64$hashB64' que verifica api/server.js (verificarContraseña()).
+-- Claves demo de ESTE LABORATORIO (material docente, nunca producción; listadas en README).
 INSERT INTO usuarios (email, password, nombre, role) VALUES
-  ('lucia@demo.cloud', MD5('123456'), 'Lucía Ferrer', 'cliente'),
-  ('marta@demo.cloud', MD5('Gest2026'), 'Marta Ibáñez', 'admin'),
-  ('pablo@demo.cloud', MD5('123456'), 'Pablo Sanz', 'cliente');
+  ('lucia@demo.cloud', 'scrypt$16384$8$1$f5SiKRsWE9rIx+JPDmSOOA==$9lp5BtRv6dKHr48NC6XPDAK1P9/hVfJaETxMRwuP7MIdyK6dDVVxWJIUG3JRFegK/N3EZdPVWxLPzZPcGC1d2w==', 'Lucía Ferrer', 'cliente'),
+  ('marta@demo.cloud', 'scrypt$16384$8$1$1+zaz+/kaYYQP04x3Z1qxw==$GG2KhIrJrBWcCqZW62dGox/g/GottISD6xlS2ceER3SbjRbjVwJp5lm0u5dIFwbTfAdwX0DvBj+4nJDixuB3ig==', 'Marta Ibáñez', 'admin'),
+  ('pablo@demo.cloud', 'scrypt$16384$8$1$BZLuYmys6TxT40P8cGAvig==$Z/0dMi7hSaeDjPBwKMiwewhvd5am4eS8QHxMfUfh+aq/UewxKPzLgyrAq9Auv0R+lPF6qun5jfgsXSnCcLe+AQ==', 'Pablo Sanz', 'cliente');
 
 INSERT INTO clases (nombre, aforo, plazas_libres, horario) VALUES
   ('Spinning', 18, 6, 'Lu/Mi 18:00-19:00'),
