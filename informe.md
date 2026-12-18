@@ -12,7 +12,7 @@ Autor del fork: Rodriguez Alejandro (rodriguez.alejandro@lab.local) · Fecha de 
 | URL del fork remoto | **https://github.com/MrARL-git/findeval-gymnebula** (rama `remediado`) | El `main` del fork conserva el original sin tocar; los commits de remediación están en la rama `remediado` |
 
 Stack: Node.js 18+ · Express 4 · JWT (HS256) · mysql2 · ejs (solo diploma) · SPA estática (`web/`) · MariaDB/MySQL `gymnebula`.
-Método: lectura línea a línea de los 5 ficheros del código (91 líneas de `server.js`, 12 de `config.js`, 89 de `web/app.js`, 40 de `setup.sql`, 16 de `package.json` + `index.html`), verificación con sintaxis `node --check` y **evidencia ejecutada** en copias desechables del original y del fork (curl + JWT forjados). Los comandos de explotación de este informe se ejecutaron de verdad en laboratorio; ninguno se lanzó fuera del equipo propio.
+Método: lectura línea a línea del código original (101 líneas de `server.js`, 12 de `config.js`, 89 de `web/app.js`, 40 de `setup.sql`, 16 de `package.json` + `index.html`; el fork remediado crece a 312/41/135/53/23), verificación con sintaxis `node --check` y **evidencia ejecutada** en copias desechables del original y del fork (curl + JWT forjados). Los comandos de explotación de este informe se ejecutaron de verdad en laboratorio; ninguno se lanzó fuera del equipo propio.
 
 ---
 
@@ -246,7 +246,7 @@ Severidad en escala CVSS-v3.1 aproximada (0–10; el vector entre paréntesis). 
 
 ## 5. Qué NO cubre la suite ni esta auditoría
 
-- **Interfaz/navegador real**: los 29 tests son de API (fetch). No hay e2e del SPA (login por DOM, click en reservar) ni pruebas de imagen/estado en navegadores; el render DOM-safe del front (H-13) se verificó por revisión estática.
+- **Interfaz/navegador real**: los 29 tests son de API (fetch). El SPA lo he navegado a mano sobre la VM (login, catálogo de clases y métricas admin funcionando; el render DOM-safe y la CSP no rompen el front) — pero no hay suite e2e automatizada del DOM ni pruebas de imagen/estado en varios navegadores; el front (H-13) se verificó por revisión estática + esa navegación manual.
 - **Concurrencia real**: el cierre de plazas se garantiza por transacción (`FOR UPDATE`) + índice UNIQUE; la suite es secuencia, sin estresado con N clientes simultáneos (la VM de despliegue permite un `wrk`/`ab` como siguiente paso).
 - **TLS/HTTPS**: el vhost entregado es HTTP:80 (laboratorio). Producción exige terminación TLS (cert + redirect 443 + HSTS) — fuera del alcance de la práctica.
 - **WAF/anti-abuso del registro**: no hay captcha, no hay rate en `/api/registro` ni detección de mass-registration (R-03); el ufw limita puertos, no abusos.
@@ -342,6 +342,9 @@ npm test                                                         # integración 
 | `7e3be0a` | F13/H-13 — front same-origin, render seguro, CSP |
 | `03777a6` | Suite node:test (unitarios + integración) |
 | `57f7655` | deploy: systemd + nginx + provisión idempotente |
+| `048cc3a` | docs: URL real del fork en el informe |
+| `6ebf24e` | docs: aclaro la rama publicada (`remediado`) |
+| `7c47ed1` | bastionado edge (`server_tokens off`) + §6 infraestructura |
 | *(este)* | informe.md + README remediado |
 
 Identidad de todos los commits: `Rodriguez Alejandro <rodriguez.alejandro@lab.local>` (via `GIT_AUTHOR_*`/`GIT_COMMITTER_*`, sin `git -c`).
